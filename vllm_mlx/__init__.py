@@ -19,6 +19,12 @@ __version__ = "0.2.5"
 
 
 def __getattr__(name):
+    # Adapter system
+    if name in ("AdapterManager", "AdapterWeights", "ModelAdapter"):
+        from vllm_mlx import adapters
+        return getattr(adapters, name)
+
+
     """Lazy load all components to avoid mlx_lm import on non-Apple platforms."""
     # Request management
     if name in ("Request", "RequestOutput", "RequestStatus", "SamplingParams"):
