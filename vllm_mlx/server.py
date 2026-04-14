@@ -873,6 +873,171 @@ async def create_embeddings(request: EmbeddingRequest) -> EmbeddingResponse:
 
 
 # =============================================================================
+# ScalarLM Adapter Endpoints (vLLM-compatible)
+# =============================================================================
+
+# Global adapter manager (lazy loaded)
+_adapter_manager = None
+
+
+def get_adapter_manager():
+    """Get or create adapter manager instance."""
+    global _adapter_manager
+    if _adapter_manager is None:
+        try:
+            from .adapters import AdapterManager
+            from .models.llm import MLXLanguageModel
+
+            # Get the current engine's model
+            engine = get_engine()
+            if hasattr(engine, 'model'):
+                model = engine.model
+            elif hasattr(engine, '_model'):
+                model = engine._model
+            else:
+                raise RuntimeError("Could not access MLX model from engine")
+
+            _adapter_manager = AdapterManager(model=model, capacity=4)
+            logger.info("AdapterManager initialized for ScalarLM compatibility")
+        except ImportError:
+            raise HTTPException(
+                status_code=503,
+                detail="Adapter support not available. Update vllm-mlx with adapters.py module."
+            )
+    return _adapter_manager
+
+
+@app.post("/v1/load_lora_adapter", dependencies=[Depends(verify_api_key)])
+async def load_lora_adapter(
+    lora_name: str,
+    lora_path: str | None = None,
+):
+    """
+    Load a LoRA adapter (ScalarLM/vLLM-compatible endpoint).
+
+    This endpoint provides compatibility with ScalarLM's adapter loading system.
+    For ScalarLM, adapters are typically Tokenformer checkpoints (.pt files) stored
+    in job directories.
+
+    Args:
+        lora_name: Adapter identifier (job hash in ScalarLM)
+        lora_path: Optional path to checkpoint file
+
+    Returns:
+        Success status and adapter ID
+    """
+    try:
+        adapter_mgr = get_adapter_manager()
+
+        # If no path provided, try to find checkpoint in standard ScalarLM location
+        if not lora_path:
+            import os
+            from pathlib import Path
+
+            # Default ScalarLM jobs directory
+            jobs_dir = Path(os.environ.get("SCALARLM_JOBS_DIR", "/app/cray/jobs"))
+            job_dir = jobs_dir / lora_name
+
+            if job_dir.exists():
+                # Find latest checkpoint
+                checkpoint_files = list(job_dir.glob("checkpoint_*.pt"))
+                if checkpoint_files:
+                    checkpoint_files.sort()
+                    lora_path = str(checkpoint_files[-1])
+                    logger.info(f"Found checkpoint: {lora_path}")
+
+        if not lora_path:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No checkpoint found for adapter '{lora_name}'. Provide lora_path or ensure checkpoint exists in jobs directory."
+            )
+
+        # Register adapter if not already registered
+        if lora_name not in adapter_mgr.list_adapters():
+            success = adapter_mgr.register_adapter(
+                adapter_id=lora_name,
+                checkpoint_path=lora_path,
+                filter_keys=["tokenformer", "lm_head"]  # ScalarLM Tokenformer pattern
+            )
+            if not success:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Failed to register adapter '{lora_name}'"
+                )
+            logger.info(f"Registered adapter: {lora_name} from {lora_path}")
+
+        # Activate the adapter
+        success = adapter_mgr.activate_adapter(lora_name)
+        if not success:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to activate adapter '{lora_name}'"
+            )
+
+        logger.info(f"✅ Adapter '{lora_name}' loaded and activated")
+
+        return {
+            "success": True,
+            "message": f"Adapter '{lora_name}' loaded successfully",
+            "adapter_id": lora_name
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error loading adapter: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/v1/unload_lora_adapter", dependencies=[Depends(verify_api_key)])
+async def unload_lora_adapter():
+    """Unload currently active LoRA adapter (ScalarLM/vLLM-compatible)."""
+    try:
+        adapter_mgr = get_adapter_manager()
+        success = adapter_mgr.deactivate_adapter()
+
+        return {
+            "success": success,
+            "message": "Adapter unloaded" if success else "No adapter was active"
+        }
+    except Exception as e:
+        logger.error(f"Error unloading adapter: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/v1/adapters", dependencies=[Depends(verify_api_key)])
+async def list_adapters():
+    """List all registered LoRA adapters."""
+    try:
+        adapter_mgr = get_adapter_manager()
+        adapters = adapter_mgr.list_adapters()
+        active = adapter_mgr.get_active_adapter()
+
+        return {
+            "adapters": adapters,
+            "active_adapter": active,
+            "capacity": adapter_mgr.capacity
+        }
+    except Exception as e:
+        logger.error(f"Error listing adapters: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/v1/adapter/status", dependencies=[Depends(verify_api_key)])
+async def adapter_status():
+    """Get current adapter status."""
+    try:
+        adapter_mgr = get_adapter_manager()
+        return {
+            "active_adapter": adapter_mgr.get_active_adapter(),
+            "registered_adapters": len(adapter_mgr.list_adapters())
+        }
+    except Exception as e:
+        logger.error(f"Error getting adapter status: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# =============================================================================
 # MCP Endpoints
 # =============================================================================
 
