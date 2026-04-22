@@ -113,7 +113,7 @@ vllm-mlx-bench = "vllm_mlx.benchmark:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["vllm_mlx*"]
+include = ["vllm_mlx*", "vllm*"]
 
 [tool.black]
 line-length = 88

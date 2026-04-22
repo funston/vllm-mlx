@@ -1,0 +1,1 @@
+"""vLLM entrypoints compatibility layer."""
