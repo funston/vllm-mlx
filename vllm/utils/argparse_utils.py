@@ -1,7 +1,7 @@
-"""vLLM argparse utils compatibility stub for vllm-mlx."""
+from argparse import ArgumentParser
 
-import argparse
-
-class FlexibleArgumentParser(argparse.ArgumentParser):
-    """Stub: Simple argument parser wrapper."""
-    pass
+class FlexibleArgumentParser(ArgumentParser):
+    def parse_args(self, args=None, namespace=None):
+        # Allow the backend to ignore unrecognized arguments instead of exiting
+        known, unknown = self.parse_known_args(args, namespace)
+        return known

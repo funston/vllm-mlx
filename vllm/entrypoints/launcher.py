@@ -1,32 +1,29 @@
-"""
-vLLM launcher compatibility for vllm_mlx.
-
-Provides HTTP serving utilities that match vLLM's API.
-"""
-
+import asyncio
 import uvicorn
+import logging
+
+logger = logging.getLogger(__name__)
 
 async def serve_http(
     app,
     sock=None,
-    enable_ssl_refresh=False,
     host="0.0.0.0",
-    port=8000,
+    port=8001,
     log_level="info",
     access_log=True,
     timeout_keep_alive=5,
+    enable_ssl_refresh=False,
     ssl_keyfile=None,
     ssl_certfile=None,
     ssl_ca_certs=None,
     ssl_cert_reqs=0,
-    h11_max_incomplete_event_size=None,
-    h11_max_header_count=None,
+    h11_max_incomplete_event_size=16384,
+    h11_max_header_count=100,
     **kwargs
 ):
     """
-    Serve FastAPI app via uvicorn.
-
-    This matches vLLM's serve_http() signature.
+    Start uvicorn server with the FastAPI app.
+    Compatible with standard vLLM's serve_http interface.
     """
     config = uvicorn.Config(
         app,
@@ -35,10 +32,14 @@ async def serve_http(
         log_level=log_level,
         access_log=access_log,
         timeout_keep_alive=timeout_keep_alive,
-        **kwargs
     )
 
     server = uvicorn.Server(config)
 
-    # Run server and return the coroutine
-    return await server.serve()
+    logger.info(f"Starting uvicorn server on {host}:{port}")
+
+    # Run server - this will block until shutdown
+    await server.serve()
+
+    # Return a task for compatibility
+    return asyncio.create_task(asyncio.sleep(0))

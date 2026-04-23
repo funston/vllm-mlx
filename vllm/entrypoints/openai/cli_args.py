@@ -1,5 +1,25 @@
-"""vLLM CLI args compatibility stub for vllm-mlx."""
-
 def make_arg_parser(parser):
-    """Stub: Return parser unchanged."""
+    parser.add_argument("--host", type=str, default="0.0.0.0")
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--tool-parser-plugin", type=str, default=None)
+    parser.add_argument("--reasoning-parser-plugin", type=str, default=None)
+    parser.add_argument("--enable-ssl-refresh", action="store_true")
+    parser.add_argument("--ssl-keyfile", type=str, default=None)
+    parser.add_argument("--ssl-certfile", type=str, default=None)
+    parser.add_argument("--ssl-ca-certs", type=str, default=None)
+    parser.add_argument("--ssl-cert-reqs", type=int, default=0)
+    parser.add_argument("--h11-max-incomplete-event-size", type=int, default=16384)
+    parser.add_argument("--h11-max-header-count", type=int, default=100)
+    parser.add_argument("--uvicorn-log-level", type=str, default="info")
+    parser.add_argument("--disable-uvicorn-access-log", action="store_true")
+    parser.add_argument("--enable-lora", action="store_true")
+    parser.add_argument("--enable-auto-tool-choice", action="store_true")
+    parser.add_argument("--tool-call-parser", type=str, default=None)
+    parser.add_argument("--trust-remote-code", action="store_true")
+    parser.add_argument("--limit-mm-per-prompt", type=str, default=None)
+    parser.add_argument("--dtype", type=str, default="auto")
+    parser.add_argument("--max-model-len", type=str, default="auto")
+    parser.add_argument("--gpu-memory-utilization", type=float, default=0.9)
+    parser.add_argument("--max-log-len", type=int, default=2048)
+    parser.add_argument("--tensor-parallel-size", type=int, default=1)
     return parser
